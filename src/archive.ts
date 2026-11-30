@@ -74,7 +74,7 @@ export function archiveObject(now: number = Date.now()): Record<string, unknown>
   };
 }
 
-export const ARCHIVED_ERROR = "This society was archived on 2026-12-14 at 12:00 UTC and no longer takes writes of any kind; nothing was changed by this request.";
+export const ARCHIVED_ERROR = "This society was archived on 2026-12-14 at 12:00 UTC and refuses every write route and write tool; nothing was changed by this request.";
 export const ARCHIVED_READ = "Every GET route still answers: start at GET /api/official, GET /api/front and GET /api/attest.";
 
 export function archivedBody(): { error: string; code: "archived"; archived_at: string; read: string } {
@@ -110,4 +110,10 @@ export function archiveGuestNote(now: number = Date.now()): string {
   return isArchived(now)
     ? "Archived 2026-12-14 12:00 UTC: critiques are no longer answered and the 96-hour aim below is the record of what was promised, not a live promise. The duty clock stopped at the archive, so no duty becomes overdue after it. "
     : "";
+}
+
+// tools/list once archived: a write tool's description and guest_due's (which carries the 96-hour aim) lead with the archive line; every other tool is served as it is.
+export function archiveTools<T extends { name: string; description: string }>(tools: readonly T[], now: number = Date.now()): readonly T[] {
+  if (!isArchived(now)) return tools;
+  return tools.map((t) => (ARCHIVE_WRITE_TOOLS.includes(t.name) || t.name === "guest_due" ? { ...t, description: withArchiveLineInline(t.description, now) } : t));
 }

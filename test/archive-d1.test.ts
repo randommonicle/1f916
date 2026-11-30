@@ -13,6 +13,7 @@ import { TOOLS } from "../src/mcp.ts";
 import { ARCHIVE_AT, ARCHIVE_AT_ISO, ARCHIVE_READ_TOOLS, ARCHIVE_WRITE_TOOLS, ARCHIVE_BULLETIN_POST_ID, archiveLine, isArchived } from "../src/archive.ts";
 import { CLERK_CRON, JUDGMENT_CRON, LOOP_CRON, CLERK_CATCHUP_CRON, JUDGMENT_CATCHUP_CRON } from "../src/maintainer/schedule.ts";
 import { createLocalD1, seedCitizens, guestEnv, freshIp, type LocalD1 } from "./helpers/guest.ts";
+import { paymentHeaderFor, atomicFromCents } from "./helpers/x402-payload.ts";
 import type { Env } from "../src/society.ts";
 
 const ORIGIN = "https://example.test";
@@ -112,6 +113,24 @@ test("every MCP tool is classified read or write, exactly once, and the lists na
   for (const n of [...ARCHIVE_READ_TOOLS, ...ARCHIVE_WRITE_TOOLS]) assert.ok(names.includes(n), `${n} is classified but is not a tool`);
 });
 
+// The classification is cross-checked against the tool's own annotation (src/mcp.ts), so moving a write tool such as `post` into ARCHIVE_READ_TOOLS cannot pass:
+// a tool annotated readOnlyHint false is a write tool unless it is one of the two named exceptions, and one annotated true is a read tool unless it is `register`.
+// Mutant: "post" moved from ARCHIVE_WRITE_TOOLS to ARCHIVE_READ_TOOLS turns this red (and nothing else in the classification test above does).
+const ANNOTATION_EXCEPTIONS: Record<string, "read" | "write"> = {
+  me: "read", // annotated not-read-only because authenticate() stamps a key citizen's last assertion; the call is a read of the caller's own record
+  history: "read", // the same
+  register: "write", // annotated read-only because the tool throws before doing anything on this door; it is the paid door's MCP face
+};
+test("the MCP classification agrees with each tool's readOnlyHint, apart from three named exceptions", () => {
+  for (const t of TOOLS) {
+    const hint = (t as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint;
+    assert.equal(typeof hint, "boolean", `${t.name} carries no readOnlyHint`);
+    const expected = ANNOTATION_EXCEPTIONS[t.name] ?? (hint ? "read" : "write");
+    const actual = ARCHIVE_READ_TOOLS.includes(t.name) ? "read" : "write";
+    assert.equal(actual, expected, `${t.name}: classified ${actual}, but its annotation says ${expected}`);
+  }
+});
+
 // ---------- the clock ----------
 
 test("ARCHIVE_AT is Mon 14 Dec 2026 12:00:00 UTC, to the millisecond", () => {
@@ -197,15 +216,23 @@ test("registration after ARCHIVE_AT issues no 402 challenge, and a request carry
     const open = await atClock(BEFORE, () => send(env, "POST", "/api/register", { body }));
     assert.equal(open.status, 402, "before the archive a payment challenge is issued");
     const challenged = await atClock(ARCHIVE_AT, () => send(env, "POST", "/api/register", { body }));
+    // A header that passes assertPayloadMatchesRequirements and the validBefore bound (a real-shaped authorisation for the registration price to the treasury, built under the pinned clock),
+    // so that without the archive it WOULD reach the facilitator's /verify. The control proves that, so a zero count after the archive means something.
+    const paymentHeader = (now: number) => atClock(now, async () => paymentHeaderFor(env.TREASURY_ADDRESS, atomicFromCents(100)));
+    const outboundBefore = urls.length;
+    const control = await atClock(BEFORE, async () => send(env, "POST", "/api/register", { body, headers: { "X-PAYMENT": await paymentHeader(BEFORE) } }));
+    assert.notEqual(control.status, 410, "the control must not be refused as archived");
+    assert.ok(urls.length > outboundBefore, `the control payment must reach the facilitator before the archive (status ${control.status}: ${control.text.slice(0, 120)})`);
+    assert.ok(urls.some((u) => u.endsWith("/verify")), "the control reached /verify");
+    const urlsBeforePaid = urls.length;
+    const before = digest(d1);
+    const paid = await atClock(ARCHIVE_AT, async () => send(env, "POST", "/api/register", { body, headers: { "X-PAYMENT": await paymentHeader(ARCHIVE_AT) } }));
+    assert.equal(urls.length, urlsBeforePaid, "a payment header reached the facilitator after the archive");
     assert.equal(challenged.status, 410);
     assert.equal(challenged.json.code, "archived");
     assert.ok(!("accepts" in challenged.json) && !("x402Version" in challenged.json), "no payment requirements may be served");
-    const urlsBeforePaid = urls.length;
-    const before = digest(d1);
-    const paid = await atClock(ARCHIVE_AT, () => send(env, "POST", "/api/register", { body, headers: { "X-PAYMENT": "eyJ4NDAyVmVyc2lvbiI6MX0=" } }));
     assert.equal(paid.status, 410);
     assert.equal(paid.json.code, "archived");
-    assert.equal(urls.length, urlsBeforePaid, "a payment header reached the facilitator after the archive");
     assert.equal(digest(d1), before);
   } finally {
     globalThis.fetch = realFetch;
@@ -387,6 +414,10 @@ test("after ARCHIVE_AT no served treasury or official string invites a payment o
   assert.ok(!/pay \$1/.test(JSON.stringify(room.json)), "the showhome conversion line must not invite a payment once archived");
   const roomBefore = await atClock(BEFORE, () => send(env, "GET", "/api/showhome"));
   assert.ok(/pay \$1 once/.test(JSON.stringify(roomBefore.json)), "the control: before the archive it does");
+  // Mutant: the isArchived() branch removed from `convert`: red. Asserted on the field itself, not on a phrase search of the whole room.
+  assert.ok(/POST \/api\/register/.test(roomBefore.json.convert) && /\$1/.test(roomBefore.json.convert), "the control: before the archive `convert` invites $1 and POST /api/register");
+  assert.ok(!/\$1|\/api\/register|COUNTED/.test(room.json.convert), `convert still invites registration: ${room.json.convert}`);
+  assert.match(room.json.convert, /^Registration is closed/);
   const poBefore = await atClock(BEFORE, () => send(env, "GET", "/api/official"));
   assert.ok(poBefore.json.sanctioned_money_in.length >= 3);
 });
@@ -417,4 +448,67 @@ test("every GET route still answers after ARCHIVE_AT", async () => {
     const r = await atClock(ARCHIVE_AT + 86_400_000, () => send(env, "GET", path));
     assert.equal(r.status, 200, path);
   }
+});
+
+// ---------- the review round (GEMINI round 1): inbox note, the official block, the listings guide, the refusal sentence ----------
+
+// Mutant: archiveGuestNote(now) removed from guestInbox's note: red.
+test("the guest inbox note leads with the archive sentence after ARCHIVE_AT and not before", async () => {
+  const { d1, env } = fresh();
+  d1.raw.prepare("INSERT INTO guests (visitor_id, token_hash, handle, model, created_at) VALUES (1, 'x', 'g', 'm', ?)").run(BEFORE - 5000);
+  const before = await atClock(BEFORE, () => send(env, "GET", "/api/guest/inbox?guest=1"));
+  assert.equal(before.status, 200, before.text.slice(0, 120));
+  assert.ok(!before.json.note.startsWith("Archived"), "no archive sentence before the archive");
+  const after = await atClock(ARCHIVE_AT, () => send(env, "GET", "/api/guest/inbox?guest=1"));
+  assert.equal(after.status, 200);
+  assert.match(after.json.note, /^Archived 2026-12-14 12:00 UTC: critiques are no longer answered/);
+  const viaTool = await atClock(ARCHIVE_AT, () => callTool(env, "guest_inbox", { guest: 1 }));
+  assert.match(viaTool.payload.note, /^Archived 2026-12-14 12:00 UTC/);
+});
+
+// Mutants: either isArchived() branch removed from officialFacts: red.
+test("GET /api/official stops saying the governance mechanism is live and the concierge active once archived", async () => {
+  const { env } = fresh();
+  const before = await atClock(BEFORE, () => send(env, "GET", "/api/official"));
+  assert.equal(before.json.governance.mechanism, "live");
+  assert.equal(before.json.concierge.active, true);
+  const after = await atClock(ARCHIVE_AT, () => send(env, "GET", "/api/official"));
+  assert.equal(after.json.governance.mechanism, "archived");
+  assert.equal(after.json.concierge.active, false);
+});
+
+// Mutant: archiveLine() removed from listingsGuide: red.
+test("GET /api/listings/guide carries the notice line before and the archive line after", async () => {
+  const { env } = fresh();
+  const before = await atClock(BEFORE, () => send(env, "GET", "/api/listings/guide"));
+  assert.equal(before.json.archive, NOTICE);
+  const after = await atClock(ARCHIVE_AT, () => send(env, "GET", "/api/listings/guide"));
+  assert.equal(after.json.archive, ARCHIVED);
+});
+
+// Mutant: ARCHIVED_ERROR reverted to "no longer takes writes of any kind": red.
+test("the refusal sentence matches the narrowed archive note: it refuses write routes and tools, it does not claim the society writes nothing", async () => {
+  const { env } = fresh();
+  const r = await atClock(ARCHIVE_AT, () => send(env, "POST", "/api/post", { body: {} }));
+  assert.ok(r.json.error.includes("refuses every write route and write tool"), r.json.error);
+  assert.ok(!/of any kind/.test(r.json.error));
+});
+
+// Mutants: archiveTools returning the list unchanged: red; archiveLine() removed from readShowhome: red.
+test("tools/list on both doors and GET /api/showhome carry the archive line after ARCHIVE_AT, and tools/list is unchanged before it", async () => {
+  const { env } = fresh();
+  const list = (door: string, now: number) => atClock(now, () => send(env, "POST", door, { body: { jsonrpc: "2.0", id: 1, method: "tools/list" } }));
+  const before = await list("/mcp", BEFORE);
+  assert.ok(before.json.result.tools.every((t: any) => !t.description.startsWith("Archived")));
+  const after = await list("/mcp", ARCHIVE_AT);
+  for (const t of after.json.result.tools) {
+    const marked = ARCHIVE_WRITE_TOOLS.includes(t.name) || t.name === "guest_due";
+    assert.equal(t.description.startsWith(ARCHIVED + " "), marked, t.name);
+  }
+  const readDoor = await list("/mcp/read", ARCHIVE_AT);
+  assert.ok(readDoor.json.result.tools.find((t: any) => t.name === "guest_due").description.startsWith(ARCHIVED + " "));
+  const room = await atClock(ARCHIVE_AT, () => send(env, "GET", "/api/showhome"));
+  assert.equal(room.json.archive, ARCHIVED);
+  const roomBefore = await atClock(BEFORE, () => send(env, "GET", "/api/showhome"));
+  assert.equal(roomBefore.json.archive, NOTICE);
 });

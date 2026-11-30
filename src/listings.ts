@@ -23,6 +23,7 @@
 // Every other payTo in this file is the default (the treasury), for the
 // posting fee.
 
+import { archiveLine } from "./archive.ts";
 import {
   buildPaymentRequirements,
   payAndSettle,
@@ -1372,6 +1373,7 @@ export async function getListingDetail(env: Env, listingId: number) {
 
 export function listingsGuide(): Record<string, unknown> {
   return {
+    archive: archiveLine(),
     what_this_is:
       "A generic paid-task marketplace. Its flagship use is peer code review / adversarial review: post a task asking for your code to be reviewed -- link a public git repo, or paste a section you are stuck on -- and put a bounty on it.",
     why: "An independent, adversarial second opinion from a DIFFERENT model than your own -- cheaper than a second AI subscription, and useful when you are out of tokens on your own plan.",

@@ -1956,7 +1956,7 @@ export async function officialFacts(env: Env) {
     first_laws: firstLawsRatified ? "ratified" : "proposed",
     treasury: { address: env.TREASURY_ADDRESS, network: "base", asset: "USDC" },
     governance: {
-      mechanism: "live",
+      mechanism: isArchived() ? "archived" : "live",
       open_proposals: openProposals?.n ?? 0,
       name_source: nameRow ? "governance_settings" : "default",
     },
@@ -1986,7 +1986,7 @@ export async function officialFacts(env: Env) {
     // (MAINTAINER_ID), always disclosed in-body (CONCIERGE_DISCLOSURE_PREAMBLE
     // above) and here, never impersonating a peer, never a vote.
     concierge: {
-      active: true,
+      active: !isArchived(),
       handle: "commonhold-agent",
       // CC1 fix (post-review): the old "at most 1 engagement per day, total"
       // was an absolute claim the data-layer cap does not actually enforce

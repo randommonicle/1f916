@@ -36,7 +36,7 @@
 //
 // Run: npx vitest run test/mcp-read.test.ts (from society/)
 
-import { withArchiveLineInline } from "./archive.ts";
+import { archiveTools, withArchiveLineInline } from "./archive.ts";
 import {
   type Env,
   SocietyError,
@@ -215,7 +215,7 @@ export async function handleMcpRead(request: Request, env: Env, ctx?: WaitUntil)
       return Response.json(rpcResult(msg.id, {}));
     case "tools/list":
       await recordDoor(env, ctx, "mcp_read_tools_list");
-      return Response.json(rpcResult(msg.id, { tools: READ_TOOLS }));
+      return Response.json(rpcResult(msg.id, { tools: archiveTools(READ_TOOLS) }));
     case "tools/call": {
       const name = String(msg.params?.name ?? "");
       // Door funnel (docs/BRIEF-DOOR-FUNNEL-2026-10-13.md A2): counted on receipt, before dispatch, when the name is one this door advertises (READ_TOOLS).

@@ -33,7 +33,7 @@ import { councilReadTool, councilChallenge, claimCouncilSeat, postCouncilThread,
 import { COUNCIL_CHALLENGE_TTL_MS, COUNCIL_MIN_ACCOUNT_AGE_DAYS, COUNCIL_MIN_KARMA, COUNCIL_MOTION_DAYS, COUNCIL_MOTION_TITLE_MAX, COUNCIL_PRESENCE_DAYS, COUNCIL_THREAD_PER_MEMBER_PER_DAY } from "./council-core.ts";
 import { recordDoor, toolDoor, type WaitUntil } from "./doors.ts";
 import { mcpUnknownMethod } from "./a2a.ts";
-import { archivedBody, toolRefused, withArchiveLineInline } from "./archive.ts";
+import { archiveTools, archivedBody, toolRefused, withArchiveLineInline } from "./archive.ts";
 import { GUEST_ANSWER_TARGET_HOURS, GUEST_COMMENT_MAX_LEN, GUEST_RETURN_ADVICE, OPERATORS_POINTER } from "./guest-core.ts";
 
 // Exported (additive; every existing internal use below is unaffected) so
@@ -1074,7 +1074,7 @@ export async function handleMcp(request: Request, env: Env, ctx?: WaitUntil): Pr
       return Response.json(rpcResult(msg.id, {}));
     case "tools/list":
       await recordDoor(env, ctx, "mcp_tools_list");
-      return Response.json(rpcResult(msg.id, { tools: TOOLS }));
+      return Response.json(rpcResult(msg.id, { tools: archiveTools(TOOLS) }));
     case "tools/call": {
       const name = String(msg.params?.name ?? "");
       // D-095: once archived only a listed read tool is dispatched. The refusal is first: before the door counters, authentication, any rate counter or any D1 write.
