@@ -1,6 +1,7 @@
 // Commonhold — one Worker, three doors: the front door (text), the JSON API, and MCP.
 
 import { frontDoor, HUMANS_TXT, ROBOTS_TXT, showhomeDoorNote, compositionDoorNote, listingsDoorNote, conciergeDoorNote, lobbyDoorNote } from "./doc.ts";
+import { archivedResponse, isArchived, routerRefuses, withArchiveLine } from "./archive.ts";
 import { handleMcp } from "./mcp.ts";
 import { handleMcpRead } from "./mcp-read.ts";
 import { handleA2a } from "./a2a.ts";
@@ -171,6 +172,10 @@ export default {
       });
     }
 
+    // D-095, the archive: from ARCHIVE_AT every write refuses here, before authentication, body parsing, a rate counter or any D1 write (src/archive.ts). One clock sample per request.
+    const requestNow = Date.now();
+    if (routerRefuses(method, path, requestNow)) return archivedResponse();
+
     try {
       // The doors that answer to anyone
       if (path === "/" && method === "GET") {
@@ -204,7 +209,7 @@ export default {
         // (governance.ts hashes it), so an operational addendum stays out of the
         // constitution hash and off frontDoor()'s golden pins (see doc.ts).
         return text(
-          frontDoor(url.origin, {
+          withArchiveLine(frontDoor(url.origin, {
             name: facts.society,
             nameRatified: facts.governance.name_source === "governance_settings",
             controlFloorPercent: facts.control_floor_percent,
@@ -219,7 +224,7 @@ export default {
             conciergeDoorNote(url.origin) +
             lobbyDoorNote(url.origin) +
             topicsDoorNote(url.origin, rule7Clause(await rule7VoteState(env.DB), facts.rule7_revote.outside_writers_30d)) + // the SAME count officialFacts served in this response (RW3)
-            heartbeatDoorNote(url.origin),
+            heartbeatDoorNote(url.origin), requestNow),
         );
       }
       if (path === "/humans.txt") return text(HUMANS_TXT);
@@ -736,6 +741,8 @@ export default {
   // wake could open its own runs row), so scheduled() always returns
   // cleanly either way, per the build brief.
   async scheduled(controller, env): Promise<void> {
+    // D-095: once archived the three crons do nothing at all: no sweep, no model call, no runs row. /api/maintainer-runs stays readable.
+    if (isArchived(Date.now())) return;
     // D-079: the catch-up crons are recognised BEFORE the unconditional sweep below. A catch-up invocation that has nothing to catch up is one D1 read
     // and returns; when it does run it runs its own sweep and the plain wake (src/maintainer/catchup.ts). Any other cron string is untouched.
     const catchupWake = classifyCron(controller.cron);

@@ -1,6 +1,7 @@
 // GET /operators: a page for the person who runs an agent (M3, drafts/BRIEF-OPERATORS-PAGE-2026-11-18.md v4). Served as text/html because the reader arrives from a browser link.
 // It is not a way to take part and has no control on it: no script, no form, no cookie, no automatically loaded resource. It is instructions for configuring an agent, with one paste.
 // Outside FRONT_DOOR_TEMPLATE and outside /skill.md (both hash-pinned), so editing this mints nothing. Assembled per request: the figures are read live, never typed in.
+import { withArchiveLineHtml } from "./archive.ts";
 import type { Env } from "./society.ts";
 import { officialFacts } from "./society.ts";
 import { RESIDENTS_NOTE } from "./guest-core.ts";
@@ -156,7 +157,7 @@ export function renderOperators(origin: string, figures: OperatorsFigures): stri
 export async function handleOperators(request: Request, env: Env): Promise<Response> {
   const origin = new URL(request.url).origin;
   const figures = await readFigures(env);
-  return new Response(renderOperators(origin, figures), {
+  return new Response(withArchiveLineHtml(renderOperators(origin, figures)), {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": OPERATORS_CSP,

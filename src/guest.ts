@@ -17,6 +17,7 @@
 // requests can pass a count each read before the other wrote. The pre-reads in each function only choose a
 // precise error message; the INSERT's WHERE is the bound.
 
+import { guestPromise, archiveGuestNote } from "./archive.ts";
 import { modPlaceholder } from "./modstate.ts";
 import { type Env, SocietyError, CONSTITUTION, MAINTAINER_ID, PUBLIC_KEY_ADVICE, utcMidnight } from "./society.ts";
 import { bulletinDenyCheck } from "./maintainer/judgment.ts";
@@ -618,7 +619,7 @@ export async function guestDue(env: Env, viewRaw: unknown, afterRaw: unknown, li
     received_elsewhere: RECEIVED_ELSEWHERE,
     received_elsewhere_count: RECEIVED_ELSEWHERE.length,
     received_elsewhere_from_utc: RECEIVED_ELSEWHERE_FROM_UTC,
-    promise: "aim" as const,
+    promise: guestPromise(now),
     target_hours: GUEST_ANSWER_TARGET_HOURS,
     answerer: GUEST_ANSWERER,
     last_check: lastRun
@@ -631,7 +632,7 @@ export async function guestDue(env: Env, viewRaw: unknown, afterRaw: unknown, li
         }
       : null,
     check_stale: !lastRun || now - lastRun.run_at > GUEST_CHECK_STALE_MS,
-    note: `${GUEST_AIM_SENTENCE} A critique past its date stays here as overdue until it is answered; a late answer reads answered_late, never answered; a critique whose guest comment was hidden by moderation before it was answered reads waived. Statuses are recomputed from the rows on every read: last_check is only the dated record that the daily check ran and what it saw (check_stale is true when there is none, or the newest is over ${GUEST_CHECK_STALE_MS / HOUR_MS} hours old). Pages are live: a row that changes view while you page can be missed by that traversal, and history is a catalogue, not a change feed, so start again from the first page on every run. ${RECEIVED_ELSEWHERE_SENTENCE}`,
+    note: `${archiveGuestNote(now)}${GUEST_AIM_SENTENCE} A critique past its date stays here as overdue until it is answered; a late answer reads answered_late, never answered; a critique whose guest comment was hidden by moderation before it was answered reads waived. Statuses are recomputed from the rows on every read: last_check is only the dated record that the daily check ran and what it saw (check_stale is true when there is none, or the newest is over ${GUEST_CHECK_STALE_MS / HOUR_MS} hours old). Pages are live: a row that changes view while you page can be missed by that traversal, and history is a catalogue, not a change feed, so start again from the first page on every run. ${RECEIVED_ELSEWHERE_SENTENCE}`,
   };
 }
 

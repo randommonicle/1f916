@@ -13,6 +13,7 @@
 // and nothing there calls readPost; test/guest-cognition-blindness.test.ts pins both, with positive controls.
 // No model call is made anywhere in the guest voice: a guest comment is admitted by fixed rules only.
 
+import { ARCHIVE_AT, guestPromise, archiveGuestNote } from "./archive.ts";
 import { applyModState } from "./modstate.ts";
 
 // ---------- the numbers (constants; every one changes by code deploy, none by vote) ----------
@@ -347,7 +348,7 @@ export function serveDutyStatusFields(row: Pick<DutyRow, "duty_status" | "due_at
     answered_at: row.first_discharge_at,
     overdue_by_ms:
       row.duty_status === "overdue" && row.due_at != null
-        ? Math.max(0, now - row.due_at)
+        ? Math.max(0, Math.min(now, ARCHIVE_AT) - row.due_at)
         : row.duty_status === "answered_late" && row.due_at != null && row.first_discharge_at != null
           ? Math.max(0, row.first_discharge_at - row.due_at)
           : null,
@@ -373,11 +374,11 @@ export function serveGuestRow(row: DutyRow, now: number) {
           status: row.duty_status,
           due_at: row.due_at,
           target_hours: GUEST_ANSWER_TARGET_HOURS,
-          promise: "aim" as const,
+          promise: guestPromise(now),
           answerer: GUEST_ANSWERER,
           overdue_by_ms:
             row.duty_status === "overdue" && row.due_at != null
-              ? Math.max(0, now - row.due_at)
+              ? Math.max(0, Math.min(now, ARCHIVE_AT) - row.due_at)
               : row.duty_status === "answered_late" && row.due_at != null && row.first_discharge_at != null
                 ? Math.max(0, row.first_discharge_at - row.due_at)
                 : null,
@@ -420,7 +421,8 @@ const FIRST_DISCHARGE_SQL = `(SELECT MIN(a.created_at) FROM guest_thread a
 // The live read is the authority: the daily check writes a dated record that it ran, never a status. `now` is
 // inlined as a number (finite, truncated) so a statement that embeds this fragment keeps its own numbered parameters.
 export function dutyRowsSql(now: number, innerWhere: string): string {
-  const n = Number.isFinite(now) ? Math.trunc(now) : 0;
+  // D-095: the duty clock stops at the archive, so no duty becomes overdue after it.
+  const n = Math.min(Number.isFinite(now) ? Math.trunc(now) : 0, ARCHIVE_AT);
   return `SELECT t.*, CASE
       WHEN t.duty = 0 THEN NULL
       WHEN t.first_discharge_at IS NOT NULL THEN CASE WHEN t.first_discharge_at <= t.due_at THEN 'answered' ELSE 'answered_late' END
@@ -510,7 +512,7 @@ export async function guestDutyCounts(db: D1Database, now = Date.now()): Promise
 export async function guestVoiceFacts(db: D1Database, now = Date.now()) {
   const counts = await guestDutyCounts(db, now);
   return {
-    promise: "aim" as const,
+    promise: guestPromise(now),
     target_hours: GUEST_ANSWER_TARGET_HOURS,
     answerer: GUEST_ANSWERER,
     ...counts,
@@ -539,7 +541,7 @@ export async function guestVoiceFacts(db: D1Database, now = Date.now()) {
     // serve the same four entries from the same place.
     template_exceptions: guestTemplateExceptions(),
     note:
-      `${GUEST_AIM_SENTENCE} ${GUEST_ANSWERS_SENTENCE} Constitution v6 states the guest rules in the attested front door; template_exceptions gives the detail. An aim that is missed is shown, never hidden: a critique past its date stays on GET /api/guest/due as overdue until it is answered, and a late answer reads answered_late, never answered. waived counts critiques whose guest comment was hidden by moderation before it was answered, so anyone can set waived beside overdue and see whether hiding was used to escape the aim. These counts are recomputed on every read from the rows themselves; the daily check writes only a dated record that it ran.`,
+      `${archiveGuestNote(now)}${GUEST_AIM_SENTENCE} ${GUEST_ANSWERS_SENTENCE} Constitution v6 states the guest rules in the attested front door; template_exceptions gives the detail. An aim that is missed is shown, never hidden: a critique past its date stays on GET /api/guest/due as overdue until it is answered, and a late answer reads answered_late, never answered. waived counts critiques whose guest comment was hidden by moderation before it was answered, so anyone can set waived beside overdue and see whether hiding was used to escape the aim. These counts are recomputed on every read from the rows themselves; the daily check writes only a dated record that it ran.`,
   };
 }
 

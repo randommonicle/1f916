@@ -5,6 +5,7 @@
 //
 // Run: npm test
 
+import { ARCHIVE_AT } from "../src/archive.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.ts";
@@ -14,7 +15,7 @@ import { guestDue, GUEST_CHECK_STALE_MS } from "../src/guest.ts";
 import { GUEST_ANSWER_TARGET_HOURS, HOUR_MS } from "../src/guest-core.ts";
 
 const LONG = "An answer long enough to discharge a duty, given in the open, with its reason stated plainly here. " + "x".repeat(10);
-const T0 = 1_800_000_000_000; // a fixed 'now' for the status proofs
+const T0 = 1_790_000_000_000; // before ARCHIVE_AT (D-095): the duty clock stops at 2026-12-14 12:00 UTC // a fixed 'now' for the status proofs
 
 async function setup() {
   const d1 = createLocalD1();
@@ -69,7 +70,8 @@ test("16: open, overdue, answered, answered_late and waived each read correctly 
     assert.ok(view.items.some((i) => i.id === `g${overdue}` && i.status === "overdue"));
     assert.ok(view.items.some((i) => i.id === `g${open}` && i.status === "overdue"), "an open one that was never answered is overdue, not gone");
     assert.ok(view.items.every((i) => i.status === "overdue"), "nothing open or answered remains in the actionable view that has no business there");
-    assert.equal(view.items.find((i) => i.id === `g${overdue}`)!.overdue_by_ms, years - (T0 - 5_000));
+    // D-095: the duty clock stops at the archive, so the lateness stops growing there.
+    assert.equal(view.items.find((i) => i.id === `g${overdue}`)!.overdue_by_ms, ARCHIVE_AT - (T0 - 5_000));
     // counts are the whole table
     const c = (await guestDue(env, "actionable", null, null, T0)).counts;
     assert.deepEqual(c, { accrued: 5, open: 1, overdue: 1, answered_in_time: 1, answered_late: 1, waived: 1 });

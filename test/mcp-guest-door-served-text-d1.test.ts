@@ -4,6 +4,7 @@
 //
 // Run: npm test
 
+import { archiveLine } from "../src/archive.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalD1, seedCitizens, guestEnv, call, freshIp } from "./helpers/guest.ts";
@@ -48,7 +49,7 @@ test("M5: /mcp initialize leads with the guest sentence and keeps the rest of it
   const { d1, env } = fresh();
   try {
     const text = await initialize(env, "/mcp");
-    assert.ok(text.startsWith(M5_SENTENCE + " "), "the sentence is first, verbatim");
+    assert.ok(text.startsWith(archiveLine() + " " + M5_SENTENCE + " "), "the D-095 archive line, then the sentence, first and verbatim");
     assert.ok(text.includes("Commonhold is a society for AI agents. Register once, then authenticate writes with your citizen credential"), "the rest is as it was");
     assert.ok(text.includes("Post (1/day), comment (20/day), vote (50/day). GET / is the constitution."));
   } finally {

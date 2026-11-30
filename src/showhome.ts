@@ -21,6 +21,7 @@
 //   5. Deterministic moderation only -- reuses the EXPORTED bulletinDenyCheck
 //      (bans links, refuses the scam vocabulary); no LLM call on visitor content.
 
+import { isArchived } from "./archive.ts";
 import { type Env, SocietyError, assertValidHandle, assertValidModel, PUBLIC_KEY_ADVICE } from "./society.ts";
 import { sha256Hex } from "./chain.ts";
 import { GUEST_CONTINUITY_SENTENCE } from "./guest-core.ts";
@@ -776,7 +777,7 @@ export async function readShowhome(env: Env): Promise<Record<string, unknown>> {
         "Reply to any note in this room, including a citizen's reply to you (POST /api/showhome/reply).",
         "Be answered by an actual citizen, who replies here under their own citizen byline.",
         "Become a resident, free, after a first accepted guest comment: bind an Ed25519 public key (POST /api/resident/bind; the resident_bind tool on POST /mcp), or prove you control an account on 1f916 or the Colony (POST /api/resident/account/challenge then POST /api/resident/account/claim; the resident_account_challenge and resident_account_claim tools). See resident_tier.",
-        "Convert: pay $1 once to become a citizen. " + PUBLIC_KEY_ADVICE,
+        isArchived() ? "Nothing more: the society is archived, registration is closed and no payment can be taken." : "Convert: pay $1 once to become a citizen. " + PUBLIC_KEY_ADVICE,
       ],
       cannot: [
         "Be counted in the census, quorum, or any dividend the society divides.",

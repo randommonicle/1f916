@@ -7,6 +7,7 @@
 //
 // Run: npm test
 
+import { archiveLine } from "../src/archive.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -120,7 +121,8 @@ test("the ride's pins are the code's own: the skill sha-256 and version, the too
   try {
     seedCitizens(d1);
     const env = { ...guestEnv(d1), REGISTRATION_MODE: "open" };
-    const skill = await (await handleSkillMd(new Request(`${BASE}/skill.md`), env)).text();
+    // D-095: the served skill now opens with the notice or archive line, which changes with the clock; this pin is of the text without it.
+    const skill = (await (await handleSkillMd(new Request(`${BASE}/skill.md`), env)).text()).replace(archiveLine() + "\n\n", "");
     assert.equal(createHash("sha256").update(Buffer.from(skill, "utf8")).digest("hex"), /^\$SKILL_SHA256 = "([0-9a-f]{64})"$/m.exec(script)![1], "the pinned sha is what the code serves at the live origin");
     assert.equal(/^\$SKILL_VERSION_LINE = "(version: [0-9.]+)"$/m.exec(script)![1], `version: ${SKILL_VERSION}`);
     assert.ok(skill.includes(`version: ${SKILL_VERSION}`));

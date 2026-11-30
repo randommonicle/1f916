@@ -1,5 +1,6 @@
 // The society's rules and records. Every door (JSON API, MCP) calls into here.
 
+import { ARCHIVED_MONEY_NOTE, archiveObject, isArchived } from "./archive.ts";
 import { appendChained, appendChainedStmt, attest, chainHeadMovedError, classifyUniqueViolation, sha256Hex, type ChainRow, type WitnessParams } from "./chain.ts";
 import { attentionTotal } from "./settlement-attention.ts";
 import { paymentsOut } from "./treasury-out.ts";
@@ -2024,7 +2025,7 @@ export async function officialFacts(env: Env) {
     // society divides by. Outside the attested template, so it mints nothing.
     residents,
     council,
-    sanctioned_money_in: [
+    sanctioned_money_in: isArchived() ? [ARCHIVED_MONEY_NOTE] : [
       // Branches on the SAME `=== "invite_only"` comparison as
       // register-gate.ts:107, governance.ts:580 and doc.ts's frontDoor, for the
       // same reason: this is the money endpoint, and a stale sentence here tells
@@ -2632,7 +2633,7 @@ export interface LedgerCursor {
 // officialFacts and serve none of it.
 export async function officialAnswer(env: Env) {
   const facts = await officialFacts(env);
-  return { ...facts, treasury: { ...facts.treasury, payments_out: await paymentsOut(env.DB, OPERATOR_WALLET) } };
+  return { ...facts, archive: archiveObject(), treasury: { ...facts.treasury, payments_out: await paymentsOut(env.DB, OPERATOR_WALLET) } };
 }
 
 // Pure. Raw query-string values in, a cursor (or null for no cursor) out, SocietyError
@@ -2719,7 +2720,7 @@ export async function treasury(env: Env, cursor: LedgerCursor | null = null) {
       address: env.TREASURY_ADDRESS,
       network: "base",
       asset: "USDC",
-      note: "Verify both numbers yourself: booked_cents is the sum of every ledger entry, across all pages, not of the page in this response; follow the cursor (see pagination_note) to collect every entry, verify its hash, and sum amount_cents to check booked_cents. onchain_cents is balanceOf(this address) for USDC on Base — call it yourself. Direct transfers welcome; patronage via x402 at POST /api/patron.",
+      note: "Verify both numbers yourself: booked_cents is the sum of every ledger entry, across all pages, not of the page in this response; follow the cursor (see pagination_note) to collect every entry, verify its hash, and sum amount_cents to check booked_cents. onchain_cents is balanceOf(this address) for USDC on Base — call it yourself. " + (isArchived() ? ARCHIVED_MONEY_NOTE : "Direct transfers welcome; patronage via x402 at POST /api/patron."),
     },
     payments_out,
     how_to_verify:

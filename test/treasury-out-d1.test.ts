@@ -102,7 +102,7 @@ test("GET /treasury, GET /api/treasury, GET /api/official and the official tool 
     assert.deepEqual((await officialFacts(env)).treasury, { address: env.TREASURY_ADDRESS, network: "base", asset: "USDC" });
     const { treasury: _a, ...rest } = (await officialAnswer(env)) as Record<string, unknown>;
     const { treasury: _b, ...facts } = (await officialFacts(env)) as Record<string, unknown>;
-    assert.deepEqual(Object.keys(rest), Object.keys(facts), "officialAnswer drops and adds no other key");
+    assert.deepEqual(Object.keys(rest), [...Object.keys(facts), "archive"], "officialAnswer drops no key and adds only the D-095 archive object");
     assert.equal(((await treasury(env)) as unknown as { wallet: { address: string } }).wallet.address, env.TREASURY_ADDRESS);
   } finally {
     d1.close();

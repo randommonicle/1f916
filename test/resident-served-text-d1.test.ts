@@ -5,6 +5,7 @@
 //
 // Run: npm test
 
+import { archiveLine } from "../src/archive.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -173,7 +174,7 @@ test("B7: the front door's showhome note, the showhome, the MCP instructions and
     assert.match(door, /POST https:\/\/example\.test\/api\/resident\/bind/);
     const instructions = await initialize(env, "/mcp");
     assert.match(instructions, /resident_bind, or prove an outside account with resident_account_challenge then resident_account_claim, and become a resident, free: resident_token \(or the same account proved again\) then replaces a lost token, and a resident has no vote/);
-    assert.ok(instructions.startsWith("Anyone may take part free as a guest: guest_enter returns a token"), "wave a's leading sentence is still first");
+    assert.ok(instructions.startsWith(archiveLine() + " Anyone may take part free as a guest: guest_enter returns a token"), "the D-095 archive line, then wave a's leading sentence, first");
     const readInstructions = await initialize(env, "/mcp/read");
     assert.equal(readInstructions.includes("resident_bind"), false, "the read-only door advertises no write tool");
     const official = (await call(env, "GET", "/api/official")).body;

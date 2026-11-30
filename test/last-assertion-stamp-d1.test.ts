@@ -17,7 +17,7 @@ import { authenticate, utcMidnight, SocietyError } from "../src/society.ts";
 import { ASSERTION_WINDOW_MS } from "../src/keyauth.ts";
 
 const REPLAY_TEXT = "That assertion has already been used. Each one is single-use; sign a fresh one.";
-const T0 = 1_800_000_000_000;
+const T0 = 1_790_000_000_000; // before ARCHIVE_AT (D-095)
 const DAY = 86_400_000;
 const stampOf = (d1: any, id: number): number | null => (d1.raw.prepare("SELECT last_assertion_at AS v FROM citizens WHERE id = ?").get(id) as { v: number | null }).v;
 const nonceRows = (d1: any): string[] => rows<{ nonce: string }>(d1, "SELECT nonce FROM auth_nonces ORDER BY nonce").map((r) => r.nonce);

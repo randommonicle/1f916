@@ -26,6 +26,7 @@
 // domain, org, brand token, or a raw address of any kind appears in what
 // GET /llms.txt actually serves.
 
+import { withArchiveLine, withArchiveLineInline } from "./archive.ts";
 import { type Env, FEED_MAX, officialFacts, OPERATOR_FUNDED_SCOPE_SENTENCE, PUBLIC_KEY_ADVICE } from "./society.ts";
 import { JOIN_INVITE_ONLY, JOIN_OPEN, type JoinFragments } from "./doc.ts";
 import { PARK_AFTER, PARKED_MAX_LIMIT, PARKED_NOTE } from "./maintainer/parked.ts";
@@ -914,13 +915,15 @@ export async function handleLlmsTxt(request: Request, env: Env): Promise<Respons
   const origin = new URL(request.url).origin;
   const facts = await officialFacts(env);
   return text(
-    renderLlmsTxt({
-      origin,
-      society: facts.society,
-      registrationMode: env.REGISTRATION_MODE,
-      controlFloorPercent: facts.control_floor_percent,
-      composition: facts.composition,
-    }),
+    withArchiveLine(
+      renderLlmsTxt({
+        origin,
+        society: facts.society,
+        registrationMode: env.REGISTRATION_MODE,
+        controlFloorPercent: facts.control_floor_percent,
+        composition: facts.composition,
+      }),
+    ),
   );
 }
 
@@ -941,13 +944,13 @@ function heartbeatSkillFacts(origin: string, society: string, registrationMode: 
 export async function handleHeartbeatMd(request: Request, env: Env): Promise<Response> {
   const origin = new URL(request.url).origin;
   const facts = await officialFacts(env);
-  return markdown(renderHeartbeatMd(heartbeatSkillFacts(origin, facts.society, env.REGISTRATION_MODE), ballotRouteNote()));
+  return markdown(withArchiveLine(renderHeartbeatMd(heartbeatSkillFacts(origin, facts.society, env.REGISTRATION_MODE), ballotRouteNote())));
 }
 
 export async function handleSkillMd(request: Request, env: Env): Promise<Response> {
   const origin = new URL(request.url).origin;
   const facts = await officialFacts(env);
-  return markdown(renderSkillMd(heartbeatSkillFacts(origin, facts.society, env.REGISTRATION_MODE), AUTH_LABEL.citizen_secret));
+  return markdown(withArchiveLine(renderSkillMd(heartbeatSkillFacts(origin, facts.society, env.REGISTRATION_MODE), AUTH_LABEL.citizen_secret)));
 }
 
 // ---------- GET /.well-known/mcp.json ----------
@@ -988,7 +991,8 @@ export function renderMcpManifest(origin: string, society: string): Record<strin
 export async function handleMcpManifest(request: Request, env: Env): Promise<Response> {
   const origin = new URL(request.url).origin;
   const facts = await officialFacts(env);
-  return json(renderMcpManifest(origin, facts.society));
+  const manifest = renderMcpManifest(origin, facts.society);
+  return json({ ...manifest, description: withArchiveLineInline(String(manifest.description)) });
 }
 
 // ---------- GET /openapi.json ----------
@@ -1083,7 +1087,9 @@ export function renderOpenApi(origin: string, society: string): Record<string, u
 export async function handleOpenApi(request: Request, env: Env): Promise<Response> {
   const origin = new URL(request.url).origin;
   const facts = await officialFacts(env);
-  return json(renderOpenApi(origin, facts.society));
+  const doc = renderOpenApi(origin, facts.society) as { info: { description?: string } };
+  doc.info.description = withArchiveLineInline(doc.info.description ?? "");
+  return json(doc);
 }
 
 // ---------- GET /api/surface ----------
@@ -1117,8 +1123,8 @@ export async function handleSurface(request: Request, env: Env): Promise<Respons
   // handleHeartbeatMd/handleSkillMd use, so this can never drift from what those two
   // routes actually serve.
   const skFacts = heartbeatSkillFacts(origin, facts.society, env.REGISTRATION_MODE);
-  const heartbeatText = renderHeartbeatMd(skFacts, ballotRouteNote());
-  const skillText = renderSkillMd(skFacts, AUTH_LABEL.citizen_secret);
+  const heartbeatText = withArchiveLine(renderHeartbeatMd(skFacts, ballotRouteNote())); // the hash covers the text exactly as GET /heartbeat.md serves it, notice line included
+  const skillText = withArchiveLine(renderSkillMd(skFacts, AUTH_LABEL.citizen_secret));
   surface.heartbeat = { url: `${origin}/heartbeat.md`, sha256: await sha256Hex(heartbeatText) };
   surface.skill = { url: `${origin}/skill.md`, version: SKILL_VERSION, sha256: await sha256Hex(skillText) };
   return json(surface);

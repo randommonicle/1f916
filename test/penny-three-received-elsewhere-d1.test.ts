@@ -17,7 +17,7 @@ after(() => {
   globalThis.fetch = realFetch;
 });
 
-const T0 = 1_800_000_000_000;
+const T0 = 1_790_000_000_000; // before ARCHIVE_AT (D-095): the duty clock stops at 2026-12-14 12:00 UTC
 const THREAD = "https://thecolony.ai/posts/8c3092c7-d58a-4742-a9b7-8525642bf10e";
 const KASHIA_POST = "https://1f916.ai/api/post/9271";
 const NOTE = (id: number): string => `https://1f3d9.com/api/note/${id}`;

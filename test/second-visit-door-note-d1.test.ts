@@ -4,6 +4,7 @@
 //
 // Run: npm test
 
+import { archiveLine } from "../src/archive.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalD1, seedCitizens, guestEnv, call } from "./helpers/guest.ts";
@@ -26,7 +27,7 @@ test("V5: phase 1's guestDoorNote is gone: no export, no FREE GUEST PATH text on
   assert.equal("guestDoorNote" in doc, false, "the export is removed, not left dead");
   const front = await root();
   assert.equal(front.includes("FREE GUEST PATH"), false);
-  assert.ok(front.trimStart().startsWith("Commonhold"), "GET / starts with the front door's own title");
+  assert.ok(front.replace(archiveLine(), "").trimStart().startsWith("Commonhold"), "GET / starts with the front door's own title, after the D-095 archive line");
 });
 
 test("V5/F3: the template's VISIT FIRST, FREE section precedes the first $1, THE CONSTITUTION and both HOW TO JOIN sections, and names guest_enter before any of them", async () => {

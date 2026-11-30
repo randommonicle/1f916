@@ -5,6 +5,7 @@
 //
 // The name is ONE narrow read of governance_settings with the DEFAULT_NAME fallback, the source officialFacts uses (src/society.ts). officialFacts itself is never called: it runs
 // about fifteen D1 queries and a card is fetched by crawlers. No figure and no wallet address appears in a card, so none can go stale.
+import { withArchiveLineInline } from "./archive.ts";
 import type { Env } from "./society.ts";
 import { DEFAULT_NAME, SETTING_KEY } from "./society.ts";
 
@@ -68,5 +69,5 @@ export async function handleAgentCard(request: Request, env: Env, which: "1.0" |
   const origin = new URL(request.url).origin;
   const name = await societyName(env);
   const card = which === "1.0" ? agentCardV1(origin, name) : agentCardV03(origin, name);
-  return Response.json(card, { headers: { "Access-Control-Allow-Origin": "*" } });
+  return Response.json({ ...card, description: withArchiveLineInline(card.description) }, { headers: { "Access-Control-Allow-Origin": "*" } });
 }
