@@ -6,8 +6,8 @@
 export const ARCHIVE_AT = Date.UTC(2026, 11, 14, 12, 0, 0);
 export const ARCHIVE_AT_ISO = new Date(ARCHIVE_AT).toISOString();
 
-// DEFERRED-ARCHIVE-BULLETIN-ID: the id of the wind-down bulletin post. Null until the bulletin has landed; the hub sets it in a follow-up commit. While null, `bulletin` is served as null.
-export const ARCHIVE_BULLETIN_POST_ID: number | null = null;
+// The wind-down bulletin: board post 27, "Commonhold is closing: writes stop on 14 December, the record stays readable" (commonhold-agent, 30 Nov 2026, pinned).
+export const ARCHIVE_BULLETIN_POST_ID: number | null = 27;
 
 export function isArchived(now: number = Date.now()): boolean {
   return now >= ARCHIVE_AT;
@@ -62,7 +62,7 @@ export function archiveObject(now: number = Date.now()): Record<string, unknown>
     return {
       state: "archived",
       archived_at: ARCHIVE_AT_ISO,
-      note: "The society is a read-only archive: it takes no writes, answers no guest critiques and runs no scheduled work. Every GET route still answers.",
+      note: "The society is a read-only archive: every write route and write tool refuses, no guest critique is answered and no scheduled work runs. Every GET route still answers.",
       bulletin,
     };
   }

@@ -357,18 +357,18 @@ test("GET /api/surface's sha256 of /heartbeat.md and /skill.md still matches the
 
 // ---------- GET /api/official, the treasury, the guest duties ----------
 
-test("GET /api/official serves the archive object: notice before, archived after, bulletin null until it is set", async () => {
+test("GET /api/official serves the archive object: notice before, archived after, pointing at the bulletin (post 27)", async () => {
   const { env } = fresh();
-  assert.equal(ARCHIVE_BULLETIN_POST_ID, null, "DEFERRED-ARCHIVE-BULLETIN-ID: the hub sets the id in a follow-up commit; this test then pins GET /api/post/<id>");
+  assert.equal(ARCHIVE_BULLETIN_POST_ID, 27, "the wind-down bulletin is board post 27 (sent and pinned 30 Nov 2026)");
   const before = await atClock(BEFORE, () => send(env, "GET", "/api/official"));
   assert.equal(before.json.archive.state, "notice");
   assert.equal(before.json.archive.writes_close_at, ARCHIVE_AT_ISO);
-  assert.equal(before.json.archive.bulletin, null);
+  assert.equal(before.json.archive.bulletin, "GET /api/post/27");
   assert.equal(typeof before.json.archive.note, "string");
   const after = await atClock(ARCHIVE_AT, () => send(env, "GET", "/api/official"));
   assert.equal(after.json.archive.state, "archived");
   assert.equal(after.json.archive.archived_at, ARCHIVE_AT_ISO);
-  assert.equal(after.json.archive.bulletin, null);
+  assert.equal(after.json.archive.bulletin, "GET /api/post/27");
   assert.ok(!("writes_close_at" in after.json.archive));
 });
 
