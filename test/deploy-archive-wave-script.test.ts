@@ -323,7 +323,10 @@ test("the steps are in the load-bearing order, there is no migration, no D1 comm
   for (const step of ["BEGIN-CLOCK-CHECK", "$stateWhy = Test-BeforeState"]) {
     before(script.indexOf(step), script.indexOf("if ($DryRun)"), `${step} runs before the dry-run exit, so the dry run does the clock and the before-state too`);
   }
-  assert.equal(/\bPOST\b/.test(script.slice(script.indexOf('Say "[dry-run]'), script.indexOf("exit 0", script.indexOf('Say "[dry-run]')))) && /sent NO POST/.test(script), true, "the dry run says it sends no POST");
+  const dryStart = script.indexOf('Say "[dry-run]');
+  const dryEnd = script.indexOf("exit 0", dryStart);
+  assert.ok(dryStart >= 0 && dryEnd > dryStart && dryEnd < script.indexOf("# BEGIN-DEPLOY-AND-POLL"), "the dry-run block ends in exit 0 before the deploy block (a removed exit would make slice(start, -1) take the rest of the script)");
+  assert.equal(/\bPOST\b/.test(script.slice(dryStart, dryEnd)) && /sent NO POST/.test(script), true, "the dry run says it sends no POST");
 });
 
 test("curl.exe is called in exactly three places, Get-Text, Get-PostAnswer and Get-JsonPost, each with the cf-ray header read; the server's Date header is read in Get-Text only", () => {
@@ -372,7 +375,15 @@ function findings(src: string): string[] {
   for (const v of RIDE_VARS) if (!new RegExp(`^\\$${v} = Confirm-Reads `, "m").test(c)) out.push(`ride ${v} is not a Confirm-Reads`);
   for (const [v, fn] of Object.entries(RIDE_FNS)) if (!c.includes(`$${v} = Confirm-Reads { return (${fn}) }`)) out.push(`ride ${v} does not judge with ${fn}`);
   if (!fnBody(src, "Stop-Ride").includes("Stop-IfInstantPassed")) out.push("a failed ride does not check the instant before naming a rollback");
-  if (!fnBody(src, "Wait-NewWorker").includes("Stop-IfInstantPassed")) out.push("the exhausted poll does not check the instant before naming a rollback");
+  if (fnBody(src, "Wait-NewWorker").includes("Stop-IfInstantPassed")) out.push("the exhausted poll must not swallow its own reason: code.commit and code.version_id do not change at the instant");
+  const guardText = fnBody(src, "Test-BeforeArchive");
+  if (!guardText.includes("NOT an all-clear") || /refuses every write by itself|pointless/.test(guardText)) out.push("the clock stop text must say it is not an all-clear and must not claim the worker refuses writes by itself");
+  if (!/^# ROLLBACK TARGET: worker version 1c20c408-3fa6-4ced-b272-92f8c9ee445f/m.test(src) || src.includes("worker 41478448-")) out.push("the header rollback target is not 1c20c408-3fa6-4ced-b272-92f8c9ee445f");
+  const dryAt = src.indexOf("if ($DryRun) {");
+  const dryExit = src.indexOf("\n  exit 0\n}", dryAt);
+  if (dryAt < 0 || dryExit < 0 || dryExit > src.indexOf("# BEGIN-DEPLOY-AND-POLL")) out.push("the dry-run block has no exit 0 before the deploy block");
+  const addedAt = src.indexOf("WHAT THIS RIDE ADDED");
+  if (addedAt < 0 || /sweep and the reads of \/, /.test(src.slice(addedAt, addedAt + 800)) || !src.slice(addedAt, addedAt + 800).includes("(GET / is not)")) out.push("the closing note must not call GET / a counted door");
   return out;
 }
 test("the clock guard's text invariants hold in the real script, and each of eleven mutants turns at least one red (mutation proof)", () => {
@@ -393,6 +404,12 @@ test("the clock guard's text invariants hold in the real script, and each of ele
   mutate("the local clock is used", "return (Read-HttpDateMs $r.Date)", "return ([System.DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())");
   mutate("the before-state is skipped", "$stateWhy = Test-BeforeState", '$stateWhy = ""');
   mutate("the notice-line ride is skipped", "$whyLines = Confirm-Reads { return (Test-NoticeLines) }", '$whyLines = ""');
+  mutate("Wait-NewWorker swallows its reason with Stop-IfInstantPassed", "  }\n  Stop-Here (\"the new worker was not shown live", "  }\n  Stop-IfInstantPassed\n  Stop-Here (\"the new worker was not shown live");
+  mutate("the clock stop text claims the worker refuses writes by itself", "This is NOT an all-clear: read", "The worker already refuses every write by itself: read");
+  mutate("the header names the commit as the rollback worker", "# ROLLBACK TARGET: worker version 1c20c408-3fa6-4ced-b272-92f8c9ee445f", "# ROLLBACK TARGET: worker 41478448-... is NOT the target");
+  mutate("the dry-run exit is removed", "\n  exit 0\n}", "\n  Say \"carry on\"\n}");
+  mutate("the dry-run exit is moved past the deploy block", "\n  exit 0\n}\n", "\n}\n");
+  mutate("the closing note calls GET / a counted door", "(GET / is not).", "and the sweep and the reads of /, /heartbeat.md are counted doors.");
   mutate("a failed ride names a rollback without checking the instant", "function Stop-Ride($what, $why) {\n  Stop-IfInstantPassed\n", "function Stop-Ride($what, $why) {\n");
 });
 
@@ -867,7 +884,10 @@ test("Get-Sha256Hex, run for real, is Node's sha-256 of the UTF-8 text (the dige
 });
 
 test("the dry run's text is accurate: it names only GETs, says it sends no POST and no wrangler command, and says it reads the clock again before the bundle", () => {
-  const dry = script.slice(script.indexOf('Say "[dry-run]'), script.indexOf("exit 0", script.indexOf('Say "[dry-run]')));
+  const dryStart = script.indexOf('Say "[dry-run]');
+  const dryEnd = script.indexOf("exit 0", dryStart);
+  assert.ok(dryStart >= 0 && dryEnd > dryStart && dryEnd < script.indexOf("# BEGIN-DEPLOY-AND-POLL"), "the dry-run block ends in exit 0 before the deploy block");
+  const dry = script.slice(dryStart, dryEnd);
   assert.match(dry, /Every live read was a GET: \/api\/attest \(also read for the server's clock\), \/api\/official and \/api\/proposals/);
   assert.match(dry, /It sent NO POST, no JSON-RPC body, no wrangler command at all/);
   assert.match(dry, /read the server's clock again immediately before the bundle and stop at or after/);
